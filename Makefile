@@ -35,7 +35,7 @@ format:
 
 cursor-setup: sync
 	@chmod +x scripts/run_mcp.sh
-	@echo "Cursor MCP: .cursor/mcp.json (server: procurement-knowledge)"
+	uv run python scripts/write_cursor_mcp_json.py
 	@echo "Next: make ingest, then reload Cursor (Developer: Reload Window) and enable MCP in Settings."
 
 smoke:

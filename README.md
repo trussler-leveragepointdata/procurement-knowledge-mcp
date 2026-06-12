@@ -4,6 +4,8 @@ Local data pipeline and MCP server for querying a procurement and inventory docu
 
 **Status:** Pipeline and MCP server complete. Run `make ingest` once, then connect an MCP client to query preprocessed artifacts.
 
+Design decisions and trade-offs: [CAPABILITY_TRACKER.md](CAPABILITY_TRACKER.md).
+
 ## Requirements
 
 - Python 3.11+
@@ -122,7 +124,7 @@ Typical ingest result: **45 documents**, **19 orders**, **130 chunks**.
 - **Content-primary fields:** `order_id`, totals, line items, inventory `period` parsed from document body (or OCR), with `field_provenance` on each field.
 - **Path-based identity only:** `doc_id`, `source_path`, `doc_type` (from folder). Filename patterns are fallbacks, never silent authority for linking.
 - **Order index:** maps content-derived `order_id` to `doc_id` lists. Scanned JPG invoices without OCR `order_id` are excluded and listed in `catalog.json`.
-- **Comparisons:** precomputed per-order presence, total matching (ù0.01), and line-item checks in `order_comparisons.json`.
+- **Comparisons:** precomputed per-order presence, total matching (?0.01), and line-item checks in `order_comparisons.json`.
 
 ### Retrieval strategy
 
@@ -216,6 +218,28 @@ In Cursor: **Developer: Reload Window**, then **Settings ? MCP** and confirm **p
 
 To override paths locally, copy the server block to `~/.cursor/mcp.json` or edit the project file.
 
+### Validate basic questions (Cursor Agent)
+
+Use [`tests/prompts/test_questions.txt`](tests/prompts/test_questions.txt) for a manual end-to-end check after ingest and MCP connect:
+
+1. Run `make ingest` and confirm **procurement-knowledge** is connected (see above).
+2. Open Agent chat and attach or paste the prompt file (`@tests/prompts/test_questions.txt`).
+3. Ask the agent to follow the file instructions: **one question at a time**, grounded answers with **procurement-knowledge** tools, and show the answer before the next question.
+
+The prompt covers assignment-style questions (missing POs, order 10687, shipment vs invoice, contract terms, mismatches, inventory periods). Answers should cite `sources[]` from tool results.
+
+| Prompt question (summary) | Primary tool(s) |
+|---------------------------|-----------------|
+| Invoices missing a PO | `find_document_gaps` |
+| PO for invoice 10248 | `list_documents` |
+| Shipment 10603 vs invoice | `compare_order_documents` |
+| Contract supply of goods | `search_documents` (`doc_type=contract`) |
+| Documents for order 10687 | `list_documents` |
+| Mismatches across doc types | `find_document_gaps`, `compare_order_documents` |
+| Inventory reports and periods | `get_knowledge_base_summary`, `list_documents` |
+
+Automated coverage of the same paths lives in `tests/test_mcp_tools.py`; `make smoke` exercises tools without a client.
+
 ## Example queries (assignment-style)
 
 After `make ingest`, automated tests in `tests/test_mcp_tools.py` exercise these paths. Expected results on the bundled corpus:
@@ -226,7 +250,7 @@ After `make ingest`, automated tests in `tests/test_mcp_tools.py` exercise these
 | Documents for order 10687? | `list_documents(order_id="10687")` | invoice + shipping_order |
 | Does shipment match invoice for 10687? | `compare_order_documents(order_id="10687")` | `missing_purchase_order`; invoice/shipping totals match |
 | Contract supply terms? | `search_documents(query="supply goods", doc_type="contract")` | Hits on TotalEnergies master contract |
-| Inventory periods? | `get_knowledge_base_summary()` | `2016-07` ù `2018-01` |
+| Inventory periods? | `get_knowledge_base_summary()` | `2016-07` ? `2018-01` |
 
 Sample `compare_order_documents("10687")` summary:
 
@@ -245,6 +269,8 @@ procurement-knowledge-mcp/
   ingest.py             # Ingest CLI
   mcp_server.py         # MCP server (stdio)
   tests/                # pytest suite
+    prompts/
+      test_questions.txt  # Cursor Agent manual validation prompt
   pyproject.toml
   Makefile
 ```
@@ -262,6 +288,8 @@ Current suite: **130 passed**, **100% coverage** on measured source (`make check
 
 Integration tests (marked `@pytest.mark.integration`) run discover ? ingest on `data/` and validate known orders (`10687`, `10248`) and gap lists. `make test-fast` skips them for a faster feedback loop.
 
+For interactive validation in Cursor, use [`tests/prompts/test_questions.txt`](tests/prompts/test_questions.txt) (see **Validate basic questions** under Connect Cursor).
+
 Verbose:
 
 ```bash
@@ -274,7 +302,7 @@ set -a && source .env && set +a && uv run pytest -v
 |-------|----------|
 | `uv run` fails with `._ruff` on external drive | Use `.env` with `UV_PROJECT_ENVIRONMENT` on local disk; prefer `make` |
 | `Processed artifacts missing` | Run `make ingest` |
-| `make mcp` hangs | Normal ù stdio server waiting for client; Ctrl+C to exit |
+| `make mcp` hangs | Normal ? stdio server waiting for client; Ctrl+C to exit |
 | SQLite readonly on external drive | Ingest builds `knowledge.db` in a temp dir then moves it (handled in `index.py`) |
 
 ## Known limitations
@@ -286,4 +314,4 @@ set -a && source .env && set +a && uv run pytest -v
 
 ## AI-assisted development
 
-This project was developed with AI assistance (Cursor). Design decisions follow a content-primary modeling policy with explicit trade-offs for a 3ù5 hour take-home scope. Validation: `make check` (lint, types, 100% coverage) plus assignment-style MCP tool tests in `tests/test_mcp_tools.py`.
+This project was developed with AI assistance (Cursor). Design decisions follow a content-primary modeling policy with explicit trade-offs for a 3?5 hour take-home scope. Validation: `make check` (lint, types, 100% coverage), `make smoke`, pytest in `tests/test_mcp_tools.py`, and manual Agent runs via `tests/prompts/test_questions.txt`.

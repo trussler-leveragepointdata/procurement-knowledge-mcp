@@ -1,0 +1,15 @@
+Ask each of the following questions one at a time.  Show the answer between each question.
+
+Which invoices are missing a matching purchase order?
+
+What purchase order supports invoice 10248??
+
+Does shipment 10603 appear to match the related invoice?
+
+Summarize the contract terms relevant to supply of goods.
+
+Which documents support order 10687?
+
+Are there mismatches between invoices, purchase orders, and shipping orders?
+
+What inventory reports are available, and what period do they cover?

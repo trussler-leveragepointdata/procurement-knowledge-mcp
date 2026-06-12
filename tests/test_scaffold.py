@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
+import json
+from pathlib import Path
 
 import pytest
 
@@ -60,3 +63,17 @@ def test_mcp_create_server_without_running() -> None:
     pytest.importorskip("mcp")
     server = mcp_server.create_server()
     assert server is not None
+
+
+def test_write_cursor_mcp_json(tmp_path) -> None:
+    script = Path(__file__).resolve().parents[1] / "scripts" / "write_cursor_mcp_json.py"
+    spec = importlib.util.spec_from_file_location("write_cursor_mcp_json", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    path = module.write_cursor_mcp_json(tmp_path)
+    assert path == tmp_path / ".cursor" / "mcp.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    server = payload["mcpServers"]["procurement-knowledge"]
+    assert server["command"] == "${workspaceFolder}/scripts/run_mcp.sh"
