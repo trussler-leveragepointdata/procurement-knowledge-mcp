@@ -11,8 +11,11 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+from procurement.chunk import build_chunks, write_chunk_artifacts
+from procurement.compare import build_comparisons, write_compare_artifacts
 from procurement.discover import DiscoverEntry, discover_files
 from procurement.extract import ExtractResult, extract_document
+from procurement.index import build_search_index
 from procurement.model import build_document_record, build_order_index, write_model_artifacts
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -65,8 +68,26 @@ def run_ingest(
     order_count = len([key for key in order_index if not key.startswith("_")])
     print(f"  modeled {len(records)} documents -> {processed_dir / 'documents.jsonl'}")
     print(f"  order_index: {order_count} orders -> {processed_dir / 'order_index.json'}")
-    # TODO: step 5 - compare
-    # TODO: step 6 - chunk + index
+
+    catalog, order_comparisons = build_comparisons(
+        records=records,
+        order_index=order_index,
+        discovery=discovery,
+    )
+    write_compare_artifacts(
+        catalog=catalog,
+        order_comparisons=order_comparisons,
+        processed_dir=processed_dir,
+    )
+    comparisons_path = processed_dir / "order_comparisons.json"
+    print(f"  compared {len(order_comparisons)} orders -> {comparisons_path}")
+    print(f"  catalog gaps: {len(catalog['invoices_missing_po'])} invoices missing PO")
+
+    chunks = build_chunks(records)
+    write_chunk_artifacts(chunks=chunks, processed_dir=processed_dir)
+    db_path = build_search_index(chunks=chunks, index_dir=index_dir)
+    print(f"  chunked {len(chunks)} passages -> {processed_dir / 'chunks.jsonl'}")
+    print(f"  indexed -> {db_path}")
     print(f"  processed: {processed_dir}")
     print(f"  index:     {index_dir}")
 

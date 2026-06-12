@@ -132,8 +132,9 @@ def _extract_image(path: Path) -> ExtractResult:
         )
 
     try:
-        with Image.open(path) as image:
-            text = pytesseract.image_to_string(image).strip()
+        with path.open("rb") as handle:
+            with Image.open(handle) as image:
+                text = pytesseract.image_to_string(image).strip()
     except Exception as exc:
         warnings.append(f"ocr_image_error:{exc}")
         text = ""

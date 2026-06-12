@@ -42,7 +42,16 @@ def test_ingest_main_returns_zero(data_dir, tmp_path) -> None:
     assert index.is_dir()
 
 
-def test_mcp_check_artifacts_raises_when_missing() -> None:
+def test_mcp_check_artifacts_raises_when_missing(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processed = tmp_path / "processed"
+    index = tmp_path / "index"
+    processed.mkdir()
+    index.mkdir()
+    monkeypatch.setattr(mcp_server, "PROCESSED_DIR", processed)
+    monkeypatch.setattr(mcp_server, "INDEX_DIR", index)
     with pytest.raises(FileNotFoundError, match="Processed artifacts missing"):
         mcp_server._check_artifacts()
 
