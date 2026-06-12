@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
 import builtins
-import json
 from pathlib import Path
 
 import pytest
@@ -25,28 +23,18 @@ def test_create_server_import_error(monkeypatch: pytest.MonkeyPatch) -> None:
         mcp_server.create_server()
 
 
-def test_get_knowledge_base_summary_with_artifacts(
+def test_check_artifacts_raises_when_missing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pytest.importorskip("mcp")
     processed = tmp_path / "processed"
     index = tmp_path / "index"
     processed.mkdir()
     index.mkdir()
-    (processed / "documents.jsonl").write_text("", encoding="utf-8")
-    (processed / "order_index.json").write_text("{}", encoding="utf-8")
-    (processed / "catalog.json").write_text("{}", encoding="utf-8")
-    (processed / "order_comparisons.json").write_text("{}", encoding="utf-8")
-    (index / "knowledge.db").write_bytes(b"")
-
     monkeypatch.setattr(mcp_server, "PROCESSED_DIR", processed)
     monkeypatch.setattr(mcp_server, "INDEX_DIR", index)
-
-    server = mcp_server.create_server()
-    result = asyncio.run(server.call_tool("get_knowledge_base_summary", {}))
-    payload = json.loads(result[0].text)
-    assert payload["status"] == "scaffold"
+    with pytest.raises(FileNotFoundError, match="Processed artifacts missing"):
+        mcp_server._check_artifacts()
 
 
 def test_mcp_main_success(monkeypatch: pytest.MonkeyPatch) -> None:
