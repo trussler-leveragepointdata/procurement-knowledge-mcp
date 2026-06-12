@@ -2,34 +2,26 @@
 
 Local data pipeline and MCP server for querying a procurement and inventory document corpus (invoices, purchase orders, shipping orders, inventory reports, contracts).
 
-**Status:** Scaffold complete (steps 1-1b). Pipeline ingestion and MCP tools are implemented incrementally in later steps.
+**Status:** Pipeline and MCP server complete. Run `make ingest` once, then connect an MCP client to query preprocessed artifacts.
 
 ## Requirements
 
 - Python 3.11+
 - [uv](https://docs.astral.sh/uv/) package manager
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract) (required once extraction is implemented; `brew install tesseract` on macOS)
-- [Cursor](https://cursor.com/) or another MCP-compatible client (for agent integration)
+- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract) (`brew install tesseract` on macOS)
+- [Cursor](https://cursor.com/) or another MCP-compatible client
 
 ## Setup
 
-### 1. Install uv
+### Install uv
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-### 2. Open the project
+### Virtual environment on external drives
 
-```bash
-cd /path/to/procurement-knowledge-mcp
-```
-
-### 3. Configure virtual environment (external drives)
-
-If the project lives on an external volume, `uv` may fail to create `.venv` on that drive due to macOS `._*` (AppleDouble) files breaking wheel installs.
-
-Copy the example env file and point the venv to local disk:
+If the project lives on an external volume, `uv` may fail to create `.venv` on that drive due to macOS `._*` (AppleDouble) files.
 
 ```bash
 cp .env.example .env
@@ -39,53 +31,113 @@ Edit `.env`:
 
 ```bash
 UV_PROJECT_ENVIRONMENT=/Users/you/.venvs/procurement-knowledge-mcp
-```
-
-Create the directory if needed:
-
-```bash
 mkdir -p ~/.venvs
 ```
 
-### 4. Install dependencies
+Use `make` or `source .env` before bare `uv run` commands.
+
+### Install dependencies
 
 ```bash
 make sync
+# or: uv sync --all-groups
 ```
-
-Or:
-
-```bash
-uv sync --all-groups
-```
-
-Use `make` or `source .env` before bare `uv run` commands so the correct venv is used.
 
 ## Development workflow
 
-Quality gates run before ingest and MCP:
-
 ```bash
 make          # same as make check
-make check    # ruff lint + format check + mypy + pytest
+make check    # ruff + mypy + pytest (100% coverage on pipeline code)
 make test     # pytest with terminal coverage
-make test-cov # pytest with terminal + HTML coverage (htmlcov/)
-make lint     # ruff only
-make format   # auto-format with ruff
+make test-cov # pytest + htmlcov/
+make ingest   # check, then full ingest
+make mcp      # check, then MCP server (stdio)
 ```
-
-| Target          | Description                                              |
-|-----------------|----------------------------------------------------------|
-| `make sync`     | Install dependencies (`uv sync --all-groups`)            |
-| `make check`    | Lint, typecheck, and test (includes coverage summary)    |
-| `make test`     | pytest with terminal coverage (`term-missing`)           |
-| `make test-cov` | pytest with terminal + HTML coverage report (`htmlcov/`) |
-| `make ingest`   | Run check, then ingest pipeline                          |
-| `make mcp`      | Run check, then MCP server (stdio)                       |
 
 Coverage artifacts (`.coverage`, `htmlcov/`) are gitignored.
 
-**Note:** `make ingest` currently only creates `processed/` and `index/` and prints a scaffold message. Full ingestion is added in steps 2-6.
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph ingest [ingest.py]
+        D[discover] --> E[extract] --> M[model]
+        M --> C[compare] --> CH[chunk] --> I[index]
+    end
+
+    subgraph artifacts [processed/ and index/]
+        DJ[documents.jsonl]
+        OI[order_index.json]
+        CAT[catalog.json]
+        OC[order_comparisons.json]
+        CJ[chunks.jsonl]
+        DB[knowledge.db]
+    end
+
+    subgraph mcp [mcp_server.py]
+        T1[search_documents]
+        T2[list_documents]
+        T3[get_document]
+        T4[find_document_gaps]
+        T5[compare_order_documents]
+        T6[get_knowledge_base_summary]
+    end
+
+    data[(data/)] --> D
+    M --> DJ
+    M --> OI
+    C --> CAT
+    C --> OC
+    CH --> CJ
+    I --> DB
+    DJ --> mcp
+    CAT --> mcp
+    OC --> mcp
+    DB --> T1
+```
+
+### Pipeline
+
+```
+discover -> extract -> model -> compare -> chunk -> index
+```
+
+| Stage | Module | Output |
+|-------|--------|--------|
+| discover | `discover.py` | File registry, stable `doc_id`, basename collision index |
+| extract | `extract.py` | PyMuPDF text; Tesseract OCR for JPGs / empty PDFs |
+| model | `parse.py`, `model.py` | `documents.jsonl`, `order_index.json` |
+| compare | `compare.py` | `catalog.json`, `order_comparisons.json` |
+| chunk | `chunk.py` | `chunks.jsonl` |
+| index | `index.py` | `knowledge.db` (SQLite FTS5) |
+
+Typical ingest result: **45 documents**, **19 orders**, **130 chunks**.
+
+### Data modeling
+
+- **Content-primary fields:** `order_id`, totals, line items, inventory `period` parsed from document body (or OCR), with `field_provenance` on each field.
+- **Path-based identity only:** `doc_id`, `source_path`, `doc_type` (from folder). Filename patterns are fallbacks, never silent authority for linking.
+- **Order index:** maps content-derived `order_id` to `doc_id` lists. Scanned JPG invoices without OCR `order_id` are excluded and listed in `catalog.json`.
+- **Comparisons:** precomputed per-order presence, total matching (ù0.01), and line-item checks in `order_comparisons.json`.
+
+### Retrieval strategy
+
+| Query type | Mechanism |
+|------------|-----------|
+| Structured lookup (order, doc type, gaps) | `documents.jsonl`, `order_index.json`, `catalog.json` |
+| Cross-document reconciliation | `order_comparisons.json` |
+| Text evidence (contracts, keywords) | FTS5 over `chunks.jsonl` in `knowledge.db` |
+
+Chunking: one chunk per page (invoice, PO, shipping, contract); one chunk per inventory report; contract boilerplate stripped.
+
+### Identity and duplicate handling
+
+| Rule | Behavior |
+|------|----------|
+| `source_path` | Normalized relative path; duplicate paths in one run are skipped |
+| `doc_id` | Slug from folder + stem (`invoices__invoice_10687`); hash suffix on collision |
+| `basename_index` | Recorded in `catalog.json` when the same filename appears in multiple folders |
+| Hidden / junk files | `._*`, `.DS_Store`, and hidden files are not ingested |
 
 ## Run the ingest pipeline
 
@@ -93,38 +145,56 @@ Coverage artifacts (`.coverage`, `htmlcov/`) are gitignored.
 make ingest
 ```
 
-Optional paths:
+Custom paths:
 
 ```bash
 uv run python ingest.py --data ./data --processed ./processed --index ./index
 ```
 
-Ensure `.env` is loaded or use `make ingest`.
-
 ## Run the MCP server
 
-For local terminal testing (runs quality gates first):
+Terminal smoke test (runs quality gates first):
 
 ```bash
 make mcp
 ```
 
-The server uses **stdio** transport and will block waiting for a client. Press Ctrl+C to stop.
+The server uses **stdio** transport and blocks until a client connects. Press Ctrl+C to stop.
 
-For Cursor and other agents, configure MCP to spawn the server directly (see below). Agents should not rely on `make mcp` from the IDE.
+### Required artifacts
 
-### MCP artifact guard
-
-Tools require processed artifacts:
+`make ingest` must complete successfully before MCP tools work:
 
 - `processed/documents.jsonl`
+- `processed/order_index.json`
+- `processed/catalog.json`
+- `processed/order_comparisons.json`
 - `index/knowledge.db`
 
-These are produced after pipeline steps 2-6. Until then, the server may start, but tools that call `_check_artifacts()` will fail with a clear error.
+### MCP tools
 
-## Connect Cursor to this MCP server
+Every tool returns a top-level `sources[]` array (citations). Use these for grounded answers.
 
-Create `.cursor/mcp.json` in the project root (paths are machine-specific):
+| Tool | Purpose |
+|------|---------|
+| `search_documents` | FTS keyword search; optional `doc_type`, `order_id`, `period` filters |
+| `list_documents` | List documents by metadata |
+| `get_document` | Fetch one record by `doc_id`; `include_text=false` by default |
+| `find_document_gaps` | Gap lists from catalog (`invoices_missing_po`, etc.) |
+| `compare_order_documents` | Precomputed order comparison + field citations |
+| `get_knowledge_base_summary` | Corpus counts, inventory periods, ingest metadata |
+
+### Citation schema
+
+Each entry in `sources[]` includes:
+
+`doc_id`, `source_path`, `doc_type`, `page`, `chunk_id`, `field`, `value`, `snippet`, `field_provenance`, `extraction_method`, `confidence`, `citation_label`
+
+Built by `procurement/citations.py` (`build_citation`, `build_citation_from_chunk`).
+
+### Connect Cursor
+
+Create `.cursor/mcp.json` (machine-specific paths):
 
 ```json
 {
@@ -140,40 +210,40 @@ Create `.cursor/mcp.json` in the project root (paths are machine-specific):
 }
 ```
 
-Replace `command` with the Python from your `UV_PROJECT_ENVIRONMENT` in `.env`, and use absolute paths for `args` and `cwd`.
+Reload MCP in Cursor (Settings ? MCP). In Agent mode, ask the agent to use **procurement-knowledge** tools.
 
-Reload MCP in Cursor (Settings ? MCP). Use Agent mode and ask the agent to use **procurement-knowledge** tools.
+## Example queries (assignment-style)
+
+After `make ingest`, automated tests in `tests/test_mcp_tools.py` exercise these paths. Expected results on the bundled corpus:
+
+| Question | Tool | Expected |
+|----------|------|----------|
+| Which invoices lack a PO? | `find_document_gaps(gap_type="invoices_missing_po")` | `10436`, `10687`, `10839` |
+| Documents for order 10687? | `list_documents(order_id="10687")` | invoice + shipping_order |
+| Does shipment match invoice for 10687? | `compare_order_documents(order_id="10687")` | `missing_purchase_order`; invoice/shipping totals match |
+| Contract supply terms? | `search_documents(query="supply goods", doc_type="contract")` | Hits on TotalEnergies master contract |
+| Inventory periods? | `get_knowledge_base_summary()` | `2016-07` ù `2018-01` |
+
+Sample `compare_order_documents("10687")` summary:
+
+```text
+Order 10687: invoice and shipping totals match; purchase order missing.
+```
 
 ## Project layout
 
 ```
 procurement-knowledge-mcp/
   data/                 # Source documents (read-only)
-  processed/            # Generated JSONL artifacts (gitignored)
+  processed/            # Generated JSON/JSONL (gitignored)
   index/                # SQLite FTS index (gitignored)
-  procurement/          # Pipeline library modules
-  ingest.py             # Ingest CLI entry point
+  procurement/          # Pipeline library
+  ingest.py             # Ingest CLI
   mcp_server.py         # MCP server (stdio)
   tests/                # pytest suite
-  pyproject.toml        # Dependencies and tool config
-  uv.lock               # Locked dependencies
-  Makefile              # check, ingest, mcp targets
+  pyproject.toml
+  Makefile
 ```
-
-## Pipeline stages (planned)
-
-```
-discover -> extract -> model -> compare -> chunk -> index
-```
-
-| Step | Module                 | Output (planned)                            |
-|------|------------------------|---------------------------------------------|
-| 2    | `discover.py`          | File registry, `doc_id`, duplicate handling |
-| 3    | `extract.py`           | PDF text + OCR                              |
-| 4    | `model.py`             | `documents.jsonl`, `order_index.json`       |
-| 5    | `compare.py`           | `catalog.json`, `order_comparisons.json`      |
-| 6    | `chunk.py`, `index.py` | `chunks.jsonl`, `knowledge.db`              |
-| 8    | `mcp_server.py`        | Full MCP tool suite                         |
 
 ## Testing
 
@@ -181,9 +251,11 @@ discover -> extract -> model -> compare -> chunk -> index
 make test
 ```
 
-Expected at scaffold stage: **5 passed, 1 skipped** (`test_discover` until step 2).
+Current suite: **129 passed**, **1 skipped**, **100% coverage** on measured source (`make check`).
 
-Verbose output:
+Corpus integration tests run discover ? ingest on `data/` and validate known orders (`10687`, `10248`) and gap lists.
+
+Verbose:
 
 ```bash
 set -a && source .env && set +a && uv run pytest -v
@@ -193,11 +265,18 @@ set -a && source .env && set +a && uv run pytest -v
 
 | Issue | Solution |
 |-------|----------|
-| `uv run` fails with `._ruff` / RECORD error on external drive | Use `.env` with `UV_PROJECT_ENVIRONMENT` on local disk; prefer `make` targets |
-| `Processed artifacts missing` | Complete ingest pipeline (steps 2-6) |
+| `uv run` fails with `._ruff` on external drive | Use `.env` with `UV_PROJECT_ENVIRONMENT` on local disk; prefer `make` |
+| `Processed artifacts missing` | Run `make ingest` |
 | `make mcp` hangs | Normal ù stdio server waiting for client; Ctrl+C to exit |
-| Bare `uv run` creates `.venv` on external drive | Always `make` or `source .env` first |
+| SQLite readonly on external drive | Ingest builds `knowledge.db` in a temp dir then moves it (handled in `index.py`) |
+
+## Known limitations
+
+- No vector embeddings (FTS keyword search only).
+- Scanned JPG invoices without OCR `order_id` are excluded from the order index.
+- Line-item matching is best-effort regex parsing, not layout-aware extraction.
+- Contract text is page-chunked plain text (no clause segmentation).
 
 ## AI-assisted development
 
-This project was developed with AI assistance (Cursor). Design decisions are captured in the capability tracker during development; validation is via `make check` and assignment-style MCP queries once the pipeline is complete.
+This project was developed with AI assistance (Cursor). Design decisions follow a content-primary modeling policy with explicit trade-offs for a 3ù5 hour take-home scope. Validation: `make check` (lint, types, 100% coverage) plus assignment-style MCP tool tests in `tests/test_mcp_tools.py`.
