@@ -35,6 +35,9 @@ def test_get_knowledge_base_summary_with_artifacts(
     processed.mkdir()
     index.mkdir()
     (processed / "documents.jsonl").write_text("", encoding="utf-8")
+    (processed / "order_index.json").write_text("{}", encoding="utf-8")
+    (processed / "catalog.json").write_text("{}", encoding="utf-8")
+    (processed / "order_comparisons.json").write_text("{}", encoding="utf-8")
     (index / "knowledge.db").write_bytes(b"")
 
     monkeypatch.setattr(mcp_server, "PROCESSED_DIR", processed)

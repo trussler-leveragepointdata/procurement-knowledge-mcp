@@ -6,6 +6,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from procurement.store import missing_artifacts
+
 PROJECT_ROOT = Path(__file__).resolve().parent
 PROCESSED_DIR = PROJECT_ROOT / "processed"
 INDEX_DIR = PROJECT_ROOT / "index"
@@ -13,15 +15,11 @@ INDEX_DIR = PROJECT_ROOT / "index"
 
 def _check_artifacts() -> None:
     """Fail fast if ingest has not been run."""
-    required = [
-        PROCESSED_DIR / "documents.jsonl",
-        INDEX_DIR / "knowledge.db",
-    ]
-    missing = [str(p) for p in required if not p.exists()]
+    missing = missing_artifacts(processed_dir=PROCESSED_DIR, index_dir=INDEX_DIR)
     if missing:
         raise FileNotFoundError(
             "Processed artifacts missing. Run `make ingest` or `uv run python ingest.py` first.\n"
-            + "\n".join(f"  - {p}" for p in missing)
+            + "\n".join(f"  - {path}" for path in missing)
         )
 
 
