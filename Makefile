@@ -1,4 +1,4 @@
-.PHONY: default check sync lint typecheck test test-cov format ingest mcp
+.PHONY: default check sync lint typecheck test test-fast test-integration test-cov format cursor-setup smoke ingest mcp
 
 # Load optional .env (e.g. UV_PROJECT_ENVIRONMENT for external-volume setups)
 -include .env
@@ -10,6 +10,12 @@ sync:
 	uv sync --all-groups
 
 check: lint typecheck test
+
+test-fast:
+	uv run pytest -q -m "not integration"
+
+test-integration:
+	uv run pytest -q -m integration
 
 lint:
 	uv run ruff check .
@@ -27,8 +33,16 @@ test-cov:
 format:
 	uv run ruff format .
 
-ingest: check
+cursor-setup: sync
+	@chmod +x scripts/run_mcp.sh
+	@echo "Cursor MCP: .cursor/mcp.json (server: procurement-knowledge)"
+	@echo "Next: make ingest, then reload Cursor (Developer: Reload Window) and enable MCP in Settings."
+
+smoke:
+	uv run python scripts/smoke_test_mcp.py
+
+ingest: test-fast
 	uv run python ingest.py
 
-mcp: check
+mcp: test-fast
 	uv run python mcp_server.py

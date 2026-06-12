@@ -36,12 +36,14 @@ def _corpus_records_and_index(data_dir: Path) -> tuple[list[dict], dict]:
     return records, order_index, discovery
 
 
+@pytest.mark.integration
 def test_invoices_missing_po_on_corpus(data_dir: Path) -> None:
     records, order_index, discovery = _corpus_records_and_index(data_dir)
     catalog, _ = build_comparisons(records=records, order_index=order_index, discovery=discovery)
     assert set(catalog["invoices_missing_po"]) >= {"10436", "10687", "10839"}
 
 
+@pytest.mark.integration
 def test_order_10687_missing_po_with_matching_totals(data_dir: Path) -> None:
     records, order_index, discovery = _corpus_records_and_index(data_dir)
     _, comparisons = build_comparisons(
@@ -56,6 +58,7 @@ def test_order_10687_missing_po_with_matching_totals(data_dir: Path) -> None:
     assert "purchase order missing" in comparison["summary"]
 
 
+@pytest.mark.integration
 def test_order_10248_complete_set(data_dir: Path) -> None:
     records, order_index, discovery = _corpus_records_and_index(data_dir)
     catalog, comparisons = build_comparisons(
@@ -79,6 +82,7 @@ def test_po_total_computed_from_line_items() -> None:
     assert document_total(record) == pytest.approx(25.5)
 
 
+@pytest.mark.integration
 def test_write_compare_artifacts(tmp_path: Path, data_dir: Path) -> None:
     records, order_index, discovery = _corpus_records_and_index(data_dir)
     catalog, comparisons = build_comparisons(
@@ -140,6 +144,7 @@ def test_total_mismatch_status() -> None:
     )
 
 
+@pytest.mark.integration
 def test_catalog_inventory_reports(data_dir: Path) -> None:
     records, order_index, discovery = _corpus_records_and_index(data_dir)
     catalog, _ = build_comparisons(records=records, order_index=order_index, discovery=discovery)
@@ -163,6 +168,7 @@ def test_compare_order_helpers() -> None:
     assert amounts_close([10.0, 11.0]) is False
 
 
+@pytest.mark.integration
 def test_build_catalog_without_discovery(data_dir: Path) -> None:
     records, order_index, _ = _corpus_records_and_index(data_dir)
     catalog, _ = build_comparisons(records=records, order_index=order_index, discovery=None)

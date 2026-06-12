@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from procurement.chunk import (
     build_chunks,
     chunk_document,
@@ -135,6 +137,7 @@ def test_contract_without_pages_uses_full_text() -> None:
     assert "TOTALENERGIES" not in chunks[0]["text"]
 
 
+@pytest.mark.integration
 def test_build_chunks_on_corpus(data_dir: Path) -> None:
     discovery = discover_files(data_dir)
     records = [

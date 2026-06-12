@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from procurement.discover import discover_files
 from procurement.extract import extract_document
 from procurement.model import (
@@ -27,6 +29,7 @@ def test_build_document_record_round_trip(data_dir: Path) -> None:
     assert record["basename_collision"] == entry.basename_collision
 
 
+@pytest.mark.integration
 def test_build_order_index_links_order_10687(data_dir: Path) -> None:
     discovery = discover_files(data_dir)
     records = []
@@ -42,6 +45,7 @@ def test_build_order_index_links_order_10687(data_dir: Path) -> None:
     assert ORDER_INDEX_METADATA_KEY in order_index
 
 
+@pytest.mark.integration
 def test_write_model_artifacts(tmp_path: Path, data_dir: Path) -> None:
     discovery = discover_files(data_dir)
     records = []
@@ -100,6 +104,7 @@ def test_build_order_index_tracks_excluded_scanned_invoices() -> None:
     assert "999" not in fallback_index
 
 
+@pytest.mark.integration
 def test_full_corpus_model_integration(data_dir: Path) -> None:
     discovery = discover_files(data_dir)
     records = [

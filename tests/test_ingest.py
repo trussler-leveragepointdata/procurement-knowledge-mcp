@@ -58,6 +58,7 @@ def test_main_missing_data_returns_one(
     assert "Error:" in capsys.readouterr().err
 
 
+@pytest.mark.integration
 def test_ingest_main_entry_point(
     data_dir: Path,
     tmp_path: Path,

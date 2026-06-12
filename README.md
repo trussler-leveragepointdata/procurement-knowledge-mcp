@@ -47,11 +47,15 @@ make sync
 
 ```bash
 make          # same as make check
-make check    # ruff + mypy + pytest (100% coverage on pipeline code)
-make test     # pytest with terminal coverage
+make check    # ruff + mypy + full pytest with coverage (CI / pre-commit gate)
+make test-fast # unit tests only, no coverage (skips corpus ingest)
+make test     # full pytest with terminal coverage
+make test-integration # slow corpus / ingest tests only
 make test-cov # pytest + htmlcov/
-make ingest   # check, then full ingest
-make mcp      # check, then MCP server (stdio)
+make cursor-setup # sync deps + verify MCP launcher
+make smoke    # MCP tool smoke test (requires make ingest)
+make ingest   # test-fast, then full ingest
+make mcp      # test-fast, then MCP server (stdio)
 ```
 
 Coverage artifacts (`.coverage`, `htmlcov/`) are gitignored.
@@ -153,13 +157,20 @@ uv run python ingest.py --data ./data --processed ./processed --index ./index
 
 ## Run the MCP server
 
-Terminal smoke test (runs quality gates first):
+Smoke test all six tools against ingested artifacts (no client required):
+
+```bash
+make ingest   # once, if processed/ and index/ are missing
+make smoke    # or: uv run python scripts/smoke_test_mcp.py
+```
+
+Start the stdio server for Cursor or another MCP client (`make mcp` runs `test-fast` first, then blocks):
 
 ```bash
 make mcp
 ```
 
-The server uses **stdio** transport and blocks until a client connects. Press Ctrl+C to stop.
+Press Ctrl+C to stop the server.
 
 ### Required artifacts
 
@@ -194,23 +205,16 @@ Built by `procurement/citations.py` (`build_citation`, `build_citation_from_chun
 
 ### Connect Cursor
 
-Create `.cursor/mcp.json` (machine-specific paths):
+Project MCP config is committed at [`.cursor/mcp.json`](.cursor/mcp.json). It runs [`scripts/run_mcp.sh`](scripts/run_mcp.sh), which uses `uv` and loads `.env` (for `UV_PROJECT_ENVIRONMENT` on external drives).
 
-```json
-{
-  "mcpServers": {
-    "procurement-knowledge": {
-      "command": "/Users/you/.venvs/procurement-knowledge-mcp/bin/python",
-      "args": [
-        "/absolute/path/to/procurement-knowledge-mcp/mcp_server.py"
-      ],
-      "cwd": "/absolute/path/to/procurement-knowledge-mcp"
-    }
-  }
-}
+```bash
+make cursor-setup   # uv sync + chmod launcher
+make ingest         # required once before MCP queries work
 ```
 
-Reload MCP in Cursor (Settings ? MCP). In Agent mode, ask the agent to use **procurement-knowledge** tools.
+In Cursor: **Developer: Reload Window**, then **Settings ? MCP** and confirm **procurement-knowledge** is connected. In Agent mode, ask the agent to use **procurement-knowledge** tools.
+
+To override paths locally, copy the server block to `~/.cursor/mcp.json` or edit the project file.
 
 ## Example queries (assignment-style)
 
@@ -248,12 +252,15 @@ procurement-knowledge-mcp/
 ## Testing
 
 ```bash
-make test
+make test-fast        # quick unit loop during development
+make test             # full suite with coverage
+make test-integration # corpus / full-ingest tests only
+make check            # lint + typecheck + full suite with coverage
 ```
 
-Current suite: **129 passed**, **1 skipped**, **100% coverage** on measured source (`make check`).
+Current suite: **130 passed**, **100% coverage** on measured source (`make check`).
 
-Corpus integration tests run discover ? ingest on `data/` and validate known orders (`10687`, `10248`) and gap lists.
+Integration tests (marked `@pytest.mark.integration`) run discover ? ingest on `data/` and validate known orders (`10687`, `10248`) and gap lists. `make test-fast` skips them for a faster feedback loop.
 
 Verbose:
 

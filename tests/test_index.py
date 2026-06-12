@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from procurement.chunk import build_chunks
 from procurement.discover import discover_files
 from procurement.extract import extract_document
 from procurement.index import KNOWLEDGE_DB_NAME, build_search_index, search_chunks
 from procurement.model import build_document_record
+
+pytestmark = pytest.mark.integration
 
 
 def _corpus_chunks(data_dir: Path) -> list[dict]:

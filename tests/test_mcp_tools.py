@@ -14,7 +14,12 @@ from procurement.store import KnowledgeStore
 
 
 @pytest.fixture
-def knowledge_store(data_dir: Path, tmp_path: Path) -> KnowledgeStore:
+def knowledge_store(
+    data_dir: Path,
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
+) -> KnowledgeStore:
+    request.applymarker(pytest.mark.integration)
     processed = tmp_path / "processed"
     index = tmp_path / "index"
     ingest.run_ingest(data_dir=data_dir, processed_dir=processed, index_dir=index)
@@ -151,6 +156,7 @@ def test_find_document_gaps_pos_missing_invoice(knowledge_store: KnowledgeStore)
     assert payload["sources"]
 
 
+@pytest.mark.integration
 def test_mcp_server_tools_end_to_end(
     data_dir: Path,
     tmp_path: Path,

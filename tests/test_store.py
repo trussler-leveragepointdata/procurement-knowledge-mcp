@@ -142,6 +142,7 @@ def test_truncate_document_text() -> None:
     assert short["text_truncated"] is False
 
 
+@pytest.mark.integration
 def test_store_on_ingested_corpus(data_dir: Path, tmp_path: Path) -> None:
     processed = tmp_path / "processed"
     index = tmp_path / "index"
