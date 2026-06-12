@@ -15,6 +15,7 @@ MIN_TEXT_CHARS = 100
 PDF_OCR_DPI = 200
 IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png"})
 
+
 @dataclass(frozen=True)
 class PageText:
     """Text extracted from a single page (1-based page number)."""

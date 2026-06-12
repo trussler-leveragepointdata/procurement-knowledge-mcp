@@ -11,8 +11,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from procurement.discover import discover_files
-from procurement.extract import extract_document
+from procurement.discover import DiscoverEntry, discover_files
+from procurement.extract import ExtractResult, extract_document
+from procurement.model import build_document_record, build_order_index, write_model_artifacts
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -44,8 +45,10 @@ def run_ingest(
 
     method_counts: dict[str, int] = defaultdict(int)
     warning_count = 0
+    extracted_pairs: list[tuple[DiscoverEntry, ExtractResult]] = []
     for entry in discovery.entries:
         result = extract_document(entry.absolute_path)
+        extracted_pairs.append((entry, result))
         method_counts[result.extraction_method] += 1
         warning_count += len(result.extraction_warnings)
         print(f"  extracted {entry.doc_id}: {result.extraction_method} ({result.char_count} chars)")
@@ -56,7 +59,12 @@ def run_ingest(
     if warning_count:
         print(f"  extraction warnings: {warning_count}")
 
-    # TODO: step 4 - model
+    records = [build_document_record(entry, result) for entry, result in extracted_pairs]
+    order_index = build_order_index(records)
+    write_model_artifacts(records=records, order_index=order_index, processed_dir=processed_dir)
+    order_count = len([key for key in order_index if not key.startswith("_")])
+    print(f"  modeled {len(records)} documents -> {processed_dir / 'documents.jsonl'}")
+    print(f"  order_index: {order_count} orders -> {processed_dir / 'order_index.json'}")
     # TODO: step 5 - compare
     # TODO: step 6 - chunk + index
     print(f"  processed: {processed_dir}")
