@@ -2,6 +2,9 @@
 processed/
 index/
 
+# Data
+data/
+
 # Python
 __pycache__/
 *.py[cod]

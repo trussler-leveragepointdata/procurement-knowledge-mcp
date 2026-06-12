@@ -15,6 +15,16 @@ Design decisions and trade-offs: [CAPABILITY_TRACKER.md](CAPABILITY_TRACKER.md).
 
 ## Setup
 
+### Extract corpus data
+
+From the project root, unzip the bundled archive. It creates `data/` in place (no copying or rearranging files):
+
+```bash
+unzip test-data.zip
+```
+
+Expected layout: `data/invoices/`, `data/purchase_orders/`, `data/shipping_orders/`, `data/inventory_reports/`, `data/contracts/` (~45 documents).
+
 ### Install uv
 
 ```bash
@@ -262,7 +272,8 @@ Order 10687: invoice and shipping totals match; purchase order missing.
 
 ```
 procurement-knowledge-mcp/
-  data/                 # Source documents (read-only)
+  test-data.zip         # Corpus archive; unzip at repo root ? data/
+  data/                 # Source documents (read-only; from test-data.zip)
   processed/            # Generated JSON/JSONL (gitignored)
   index/                # SQLite FTS index (gitignored)
   procurement/          # Pipeline library
