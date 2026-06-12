@@ -1,0 +1,53 @@
+"""Smoke tests for project scaffold (step 1 / 1b)."""
+
+from __future__ import annotations
+
+import importlib
+
+import pytest
+
+import ingest
+import mcp_server
+import procurement
+
+
+def test_procurement_package_imports() -> None:
+    assert procurement.__version__ == "0.1.0"
+    for module_name in (
+        "discover",
+        "extract",
+        "parse",
+        "model",
+        "compare",
+        "chunk",
+        "index",
+        "citations",
+        "store",
+    ):
+        importlib.import_module(f"procurement.{module_name}")
+
+
+def test_data_directory_exists(data_dir) -> None:
+    assert data_dir.is_dir(), f"Expected corpus at {data_dir}"
+
+
+def test_ingest_main_returns_zero(data_dir, tmp_path) -> None:
+    processed = tmp_path / "processed"
+    index = tmp_path / "index"
+    rc = ingest.main(
+        ["--data", str(data_dir), "--processed", str(processed), "--index", str(index)],
+    )
+    assert rc == 0
+    assert processed.is_dir()
+    assert index.is_dir()
+
+
+def test_mcp_check_artifacts_raises_when_missing() -> None:
+    with pytest.raises(FileNotFoundError, match="Processed artifacts missing"):
+        mcp_server._check_artifacts()
+
+
+def test_mcp_create_server_without_running() -> None:
+    pytest.importorskip("mcp")
+    server = mcp_server.create_server()
+    assert server is not None

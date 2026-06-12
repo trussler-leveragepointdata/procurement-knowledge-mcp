@@ -1,0 +1,2 @@
+# External volumes may create AppleDouble files that break wheel installs.
+link-mode = "copy"

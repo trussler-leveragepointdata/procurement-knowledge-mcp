@@ -1,0 +1,34 @@
+# Generated artifacts
+processed/
+index/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.env
+
+# uv
+# Keep uv.lock committed for reproducibility
+
+# Test / lint caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# OS
+.DS_Store
+._*
+
+# IDE
+.idea/
+.vscode/
+*.swp
