@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections import defaultdict
 from pathlib import Path
+
+from procurement.discover import discover_files
+from procurement.extract import extract_document
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -22,20 +26,39 @@ def run_ingest(
     processed_dir: Path = PROCESSED_DIR,
     index_dir: Path = INDEX_DIR,
 ) -> None:
-    """Execute the full ingest pipeline (stubs until later steps are implemented)."""
+    """Execute the ingest pipeline."""
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Data directory not found: {data_dir}")
 
     processed_dir.mkdir(parents=True, exist_ok=True)
     index_dir.mkdir(parents=True, exist_ok=True)
 
-    # TODO: step 2 - discover
-    # TODO: step 3 - extract
+    discovery = discover_files(data_dir)
+    print(f"Discovered {len(discovery.entries)} documents under {data_dir}")
+    for doc_type, count in sorted(discovery.by_doc_type.items()):
+        print(f"  {doc_type}: {count}")
+    if discovery.duplicate_paths_skipped:
+        print(f"  duplicate paths skipped: {len(discovery.duplicate_paths_skipped)}")
+    if discovery.basename_index:
+        print(f"  duplicate basenames: {len(discovery.basename_index)}")
+
+    method_counts: dict[str, int] = defaultdict(int)
+    warning_count = 0
+    for entry in discovery.entries:
+        result = extract_document(entry.absolute_path)
+        method_counts[result.extraction_method] += 1
+        warning_count += len(result.extraction_warnings)
+        print(f"  extracted {entry.doc_id}: {result.extraction_method} ({result.char_count} chars)")
+
+    print("Extraction summary:")
+    for method, count in sorted(method_counts.items()):
+        print(f"  {method}: {count}")
+    if warning_count:
+        print(f"  extraction warnings: {warning_count}")
+
     # TODO: step 4 - model
     # TODO: step 5 - compare
     # TODO: step 6 - chunk + index
-    print("Ingest pipeline scaffold ready. Implement steps 2-6 to process documents.")
-    print(f"  data:      {data_dir}")
     print(f"  processed: {processed_dir}")
     print(f"  index:     {index_dir}")
 

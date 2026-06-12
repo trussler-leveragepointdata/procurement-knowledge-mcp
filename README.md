@@ -68,17 +68,22 @@ Quality gates run before ingest and MCP:
 ```bash
 make          # same as make check
 make check    # ruff lint + format check + mypy + pytest
-make test     # pytest only
+make test     # pytest with terminal coverage
+make test-cov # pytest with terminal + HTML coverage (htmlcov/)
 make lint     # ruff only
 make format   # auto-format with ruff
 ```
 
-| Target        | Description                                   |
-|---------------|-----------------------------------------------|
-| `make sync`   | Install dependencies (`uv sync --all-groups`) |
-| `make check`  | Lint, typecheck, and test                       |
-| `make ingest` | Run check, then ingest pipeline                 |
-| `make mcp`    | Run check, then MCP server (stdio)              |
+| Target          | Description                                              |
+|-----------------|----------------------------------------------------------|
+| `make sync`     | Install dependencies (`uv sync --all-groups`)            |
+| `make check`    | Lint, typecheck, and test (includes coverage summary)    |
+| `make test`     | pytest with terminal coverage (`term-missing`)           |
+| `make test-cov` | pytest with terminal + HTML coverage report (`htmlcov/`) |
+| `make ingest`   | Run check, then ingest pipeline                          |
+| `make mcp`      | Run check, then MCP server (stdio)                       |
+
+Coverage artifacts (`.coverage`, `htmlcov/`) are gitignored.
 
 **Note:** `make ingest` currently only creates `processed/` and `index/` and prints a scaffold message. Full ingestion is added in steps 2-6.
 
@@ -190,7 +195,7 @@ set -a && source .env && set +a && uv run pytest -v
 |-------|----------|
 | `uv run` fails with `._ruff` / RECORD error on external drive | Use `.env` with `UV_PROJECT_ENVIRONMENT` on local disk; prefer `make` targets |
 | `Processed artifacts missing` | Complete ingest pipeline (steps 2-6) |
-| `make mcp` hangs | Normal ó stdio server waiting for client; Ctrl+C to exit |
+| `make mcp` hangs | Normal ù stdio server waiting for client; Ctrl+C to exit |
 | Bare `uv run` creates `.venv` on external drive | Always `make` or `source .env` first |
 
 ## AI-assisted development

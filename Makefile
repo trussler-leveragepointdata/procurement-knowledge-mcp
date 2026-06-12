@@ -1,4 +1,4 @@
-.PHONY: default check sync lint typecheck test format ingest mcp
+.PHONY: default check sync lint typecheck test test-cov format ingest mcp
 
 # Load optional .env (e.g. UV_PROJECT_ENVIRONMENT for external-volume setups)
 -include .env
@@ -19,7 +19,10 @@ typecheck:
 	uv run mypy
 
 test:
-	uv run pytest -q
+	uv run pytest -q --cov --cov-report=term-missing
+
+test-cov:
+	uv run pytest -q --cov --cov-report=term-missing --cov-report=html
 
 format:
 	uv run ruff format .
